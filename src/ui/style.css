@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #fafafa; color: #222; }
+main { max-width: 960px; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.4rem; margin: 0.5rem 0; }
+h2 { font-size: 1rem; margin: 1rem 0 0.4rem; }
+label { display: block; margin: 0.5rem 0; }
+label input, label textarea { display: block; width: 100%; margin-top: 0.2rem; }
+input, textarea, select, button { font: inherit; padding: 0.35rem 0.5rem; }
+button { cursor: pointer; }
+button.danger { margin-left: 0.5rem; color: #a00; }
+.notice { color: #8a4b00; }
+.hint { font-size: 0.85rem; color: #666; }
+.room header { display: flex; gap: 1rem; align-items: baseline; }
+.room-body { display: grid; grid-template-columns: 1fr 260px; gap: 1rem; }
+.chat { display: flex; flex-direction: column; height: calc(100vh - 7rem); }
+.messages { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0.5rem; background: #fff; border: 1px solid #ddd; }
+.messages li { margin: 0.4rem 0; }
+.messages li.mine { background: #eef6ff; }
+.messages .author { font-weight: bold; margin-right: 0.5rem; }
+.messages time { font-size: 0.8rem; color: #888; }
+.messages p { margin: 0.1rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.composer { display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center; flex-wrap: wrap; }
+.composer textarea { flex: 1; }
+.members, .requests { list-style: none; padding: 0; margin: 0; }
+.members li, .requests li { margin: 0.3rem 0; }
+.invite-link { width: 100%; margin-top: 0.4rem; }
+@media (max-width: 700px) {
+  .room-body { grid-template-columns: 1fr; }
+  .chat { height: 60vh; }
+}

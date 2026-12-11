@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { computeRoomState, type RoomEntry, type RoomStart } from '../../src/room/roomState.ts'
+import type { Payload } from '../../src/protocol/payloads.ts'
+
+const alice = { publicKey: 'pk-alice', name: 'アリス' }
+const bob = { publicKey: 'pk-bob', name: 'ボブ' }
+const carol = { publicKey: 'pk-carol', name: 'キャロル' }
+
+function entry(keyTag: string, id: string, author: string, createdAt: number, payload: Payload): RoomEntry {
+  return { keyTag, event: { id, author, createdAt, payload } }
+}
+
+const startByAlice: RoomStart = { keyTag: 'key-1', members: [alice], myPublicKey: alice.publicKey }
+
+describe('ルームの状態', () => {
+  it('作成直後のメンバーは作成者だけで、現在のキーは最初のキー', () => {
+    const state = computeRoomState(startByAlice, [], 0)
+    expect(state.members).toEqual([alice])
+    expect(state.currentKeyTag).toBe('key-1')
+  })
+
+  it('参加の通知でメンバーが増える', () => {
+    const entries = [entry('key-1', 'e1', alice.publicKey, 10, { type: 'member-joined', member: bob })]
+    expect(computeRoomState(startByAlice, entries, 0).members).toEqual([alice, bob])
+  })
+
+  it('メッセージは時刻順に並ぶ', () => {
+    const entries = [
+      entry('key-1', 'e2', bob.publicKey, 20, { type: 'message', text: '二つ目' }),
+      entry('key-1', 'e1', alice.publicKey, 10, { type: 'message', text: '一つ目' }),
+    ]
+    const state = computeRoomState(startByAlice, entries, 0)
+    expect(state.messages.map((m) => m.text)).toEqual(['一つ目', '二つ目'])
+    expect(state.messages[0]).toEqual({ id: 'e1', author: alice.publicKey, createdAt: 10, text: '一つ目' })
+  })
+})
+
+describe('キーの切り替え（BAN）', () => {
+  const start: RoomStart = { keyTag: 'key-1', members: [alice, bob, carol], myPublicKey: alice.publicKey }
+
+  it('切り替えで現在のキーとメンバーが切り替え後のものになる', () => {
+    const entries = [
+      entry('key-1', 'r1', alice.publicKey, 10, {
+        type: 'rekey', newKeyTag: 'key-2', members: [alice, bob], wraps: { [alice.publicKey]: 'w', [bob.publicKey]: 'w' },
+      }),
+    ]
+    const state = computeRoomState(start, entries, 0)
+    expect(state.currentKeyTag).toBe('key-2')
+    expect(state.members).toEqual([alice, bob])
+  })
+
+  it('同じキーからの切り替えが2つあれば、先に投稿された方を採用する', () => {
+    const entries = [
+      entry('key-1', 'r-late', bob.publicKey, 20, {
+        type: 'rekey', newKeyTag: 'key-late', members: [alice, bob], wraps: { [alice.publicKey]: 'w', [bob.publicKey]: 'w' },
+      }),
+      entry('key-1', 'r-early', carol.publicKey, 10, {
+        type: 'rekey', newKeyTag: 'key-early', members: [alice, carol], wraps: { [alice.publicKey]: 'w', [carol.publicKey]: 'w' },
+      }),
+    ]
+    const state = computeRoomState(start, entries, 0)
+    expect(state.currentKeyTag).toBe('key-early')
+    expect(state.members).toEqual([alice, carol])
+  })
+
+  it('外されたメンバーの名前も、過去のメッセージの表示用に残る', () => {
+    const entries = [
+      entry('key-1', 'r1', alice.publicKey, 10, {
+        type: 'rekey', newKeyTag: 'key-2', members: [alice], wraps: { [alice.publicKey]: 'w' },
+      }),
+    ]
+    expect(computeRoomState(start, entries, 0).names).toEqual({
+      [alice.publicKey]: 'アリス', [bob.publicKey]: 'ボブ', [carol.publicKey]: 'キャロル',
+    })
+  })
+
+  it('採用された切り替えに自分が含まれていなければ、BANされた状態になる', () => {
+    const entries = [
+      entry('key-1', 'r1', bob.publicKey, 10, {
+        type: 'rekey', newKeyTag: 'key-2', members: [bob, carol], wraps: { [bob.publicKey]: 'w', [carol.publicKey]: 'w' },
+      }),
+    ]
+    const state = computeRoomState(start, entries, 0)
+    expect(state.currentKeyTag).toBeNull()
+    expect(state.banned).toBe(true)
+  })
+})
+
+describe('不正な切り替え', () => {
+  it('切り替え先が前のキーに戻る内容でも、計算が止まる', () => {
+    const entries = [
+      entry('key-1', 'r1', alice.publicKey, 10, {
+        type: 'rekey', newKeyTag: 'key-1', members: [alice], wraps: { [alice.publicKey]: 'w' },
+      }),
+    ]
+    expect(computeRoomState(startByAlice, entries, 0).currentKeyTag).toBe('key-1')
+  })
+})
+
+describe('招待', () => {
+  it('期限内の招待だけを有効な招待として扱う', () => {
+    const entries = [
+      entry('key-1', 'i1', alice.publicKey, 10, { type: 'invite', secret: 'secret-old', expiresAt: 100 }),
+      entry('key-1', 'i2', alice.publicKey, 20, { type: 'invite', secret: 'secret-new', expiresAt: 300 }),
+    ]
+    const state = computeRoomState(startByAlice, entries, 200)
+    expect(state.activeInvites).toEqual([{ secret: 'secret-new', expiresAt: 300, createdBy: alice.publicKey }])
+  })
+})
