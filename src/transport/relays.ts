@@ -12,7 +12,14 @@ export function subscribeTags(relays: string[], tags: string[], onEvent: (event:
   const filter: Filter = { kinds: [config.eventKind] }
   filter[`#${config.tagName}`] = tags
   const closer = pool.subscribeMany(relays, filter, { onevent: onEvent })
-  return () => closer.close()
+  // nostr-tools は、同じ購読を2回閉じると使用中の数を1つ少なく数える。すると、ほかの購読が残っていても、
+  // 送信の約20秒後に接続が閉じて何も届かなくなる。そのため、2回目からは何もしない
+  let closed = false
+  return () => {
+    if (closed) return
+    closed = true
+    closer.close()
+  }
 }
 
 // 受け付けたリレーの数を返す。0 ならどこにも届いていない。
