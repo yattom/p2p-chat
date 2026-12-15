@@ -1,5 +1,6 @@
 // 復号済みのイベントから、ルームの今の状態を計算する。副作用のない関数だけを置く。
-import type { Member, RekeyPayload } from '../protocol/payloads.ts'
+import { readImage } from '../protocol/image.ts'
+import type { ImageAttachment, Member, RekeyPayload } from '../protocol/payloads.ts'
 import type { SealedEvent } from '../protocol/sealedEvent.ts'
 
 // どのキーで読めたかを添えたイベント
@@ -8,7 +9,7 @@ export type RoomEntry = { keyTag: string; event: SealedEvent }
 // 自分がルームに加わった時点の情報（作成時、または承認を受け取った時）
 export type RoomStart = { keyTag: string; members: Member[]; myPublicKey: string }
 
-export type ChatMessage = { id: string; author: string; createdAt: number; text: string }
+export type ChatMessage = { id: string; author: string; createdAt: number; text: string; image?: ImageAttachment }
 export type ActiveInvite = { secret: string; expiresAt: number; createdBy: string }
 
 export type RoomState = {
@@ -34,7 +35,13 @@ export function computeRoomState(start: RoomStart, entries: RoomEntry[], now: nu
     names: collectNames(start.members, sorted),
     messages: sorted.flatMap(({ event }) =>
       event.payload.type === 'message'
-        ? [{ id: event.id, author: event.author, createdAt: event.createdAt, text: event.payload.text }]
+        ? [{
+            id: event.id,
+            author: event.author,
+            createdAt: event.createdAt,
+            text: event.payload.text,
+            image: readImage(event.payload.image),
+          }]
         : [],
     ),
     activeInvites: sorted.flatMap(({ event }) =>

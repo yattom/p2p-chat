@@ -115,7 +115,7 @@ def compute_room_state(
         messages=[
             Message(e.event.id, e.event.author, names.get(e.event.author, e.event.author[:8]), e.event.created_at, p.text)
             for e in ordered
-            if isinstance(p := e.event.payload, TextMessage)
+            if isinstance(p := e.event.payload, TextMessage) and p.text  # 本文のない、画像だけのものは除く
         ],
         active_invites=[
             p for e in ordered if isinstance(p := e.event.payload, InvitePosted) and now < p.expires_at

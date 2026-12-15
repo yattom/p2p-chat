@@ -1,8 +1,13 @@
 // ルームの画面。会話、メンバー、招待、参加申請、エクスポート。
 import { config } from '../config.ts'
 import { RoomSession, type RoomView } from '../app/roomSession.ts'
+import { imageUrl } from '../protocol/image.ts'
+import type { ImageAttachment } from '../protocol/payloads.ts'
 import { identityOf } from '../room/roomRecord.ts'
+import type { ChatMessage } from '../room/roomState.ts'
 import { formatTime, h, pageUrlWithoutHash, replaceChildren, shortKey, type View } from './dom.ts'
+import { attachmentFromFile } from './imageFile.ts'
+import { renderMarkdown } from './markdownView.ts'
 
 export async function showRoomView(root: HTMLElement, roomId: string): Promise<View> {
   const title = h('h1', {})
@@ -14,6 +19,13 @@ export async function showRoomView(root: HTMLElement, roomId: string): Promise<V
   const duration = h('select', {}, ...config.inviteDurations.map((d, i) => h('option', { value: String(i) }, d.label))) as HTMLSelectElement
   const text = h('textarea', { rows: 2, placeholder: 'メッセージ（Enterで送信、Shift+Enterで改行）' }) as HTMLTextAreaElement
   const sendStatus = h('span', { className: 'send-status' })
+  const imageInput = h('input', { type: 'file', accept: 'image/*', hidden: true }) as HTMLInputElement
+  const attachmentPreview = h('div', { className: 'attachment' })
+  let attachment: ImageAttachment | undefined
+  // 本文と画像は変わらないので、一度作った要素を使い回す。作り直すと画像の読み込みのたびに表示位置がずれる
+  const messageBodies = new Map<string, HTMLElement>()
+  // 直前の表示のとき、いちばん下まで見ていたか
+  let atBottom = true
 
   let session: RoomSession | null = null
   session = await RoomSession.open(roomId, render)
@@ -25,11 +37,41 @@ export async function showRoomView(root: HTMLElement, roomId: string): Promise<V
 
   async function send() {
     const body = text.value.trim()
-    if (!body) return
+    const image = attachment
+    if (!body && !image) return
     text.value = ''
-    const accepted = await opened.sendMessage(body)
+    setAttachment(undefined)
+    const accepted = await opened.sendMessage(body, image)
     sendStatus.textContent = accepted === 0 ? 'どのリレーにも届きませんでした（手元には保存済み）' : ''
   }
+  function setAttachment(image: ImageAttachment | undefined) {
+    attachment = image
+    replaceChildren(attachmentPreview,
+      image && h('img', { src: imageUrl(image), alt: '添付する画像' }),
+      image && h('button', { onclick: () => setAttachment(undefined) }, '画像を外す'),
+    )
+  }
+
+  async function attach(file: File) {
+    try {
+      setAttachment(await attachmentFromFile(file))
+      sendStatus.textContent = ''
+    } catch (e) {
+      sendStatus.textContent = (e as Error).message
+    }
+  }
+  imageInput.addEventListener('change', () => {
+    const file = imageInput.files?.[0]
+    if (file) void attach(file)
+    imageInput.value = '' // 同じファイルを続けて選べるようにする
+  })
+  text.addEventListener('paste', (e) => {
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+    // 表計算などからのコピーは文字と画像の両方を含むので、文字を優先する
+    if (!file || e.clipboardData?.getData('text/plain')) return
+    e.preventDefault()
+    void attach(file)
+  })
   text.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
@@ -50,17 +92,33 @@ export async function showRoomView(root: HTMLElement, roomId: string): Promise<V
     URL.revokeObjectURL((a as HTMLAnchorElement).href)
   }
 
+  function messageBody(message: ChatMessage): HTMLElement {
+    const existing = messageBodies.get(message.id)
+    if (existing) return existing
+    const body = h('div', { className: 'body' }, ...renderMarkdown(message.text))
+    if (message.image) {
+      const image = h('img', { alt: '添付された画像' })
+      image.addEventListener('load', () => {
+        if (atBottom) messages.scrollTop = messages.scrollHeight
+      })
+      image.setAttribute('src', imageUrl(message.image))
+      body.append(image)
+    }
+    messageBodies.set(message.id, body)
+    return body
+  }
+
   function render(view: RoomView) {
     const me = identityOf(view.record).publicKey
     const nameOf = (publicKey: string) => view.state.names[publicKey] ?? shortKey(publicKey)
     title.textContent = view.record.name
     banner.textContent = view.state.banned ? 'このルームから外されました。これまでのメッセージは読めますが、新しいメッセージは届きません。' : ''
-    const atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40
+    atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40
     replaceChildren(messages, ...view.state.messages.map((m) =>
       h('li', { className: m.author === me ? 'mine' : '' },
         h('span', { className: 'author' }, nameOf(m.author)),
         h('time', {}, formatTime(m.createdAt)),
-        h('p', {}, m.text),
+        messageBody(m),
       ),
     ))
     if (atBottom) messages.scrollTop = messages.scrollHeight
@@ -90,7 +148,14 @@ export async function showRoomView(root: HTMLElement, roomId: string): Promise<V
       h('div', { className: 'room-body' },
         h('section', { className: 'chat' },
           messages,
-          h('div', { className: 'composer' }, text, h('button', { onclick: () => void send() }, '送信'), sendStatus),
+          attachmentPreview,
+          h('div', { className: 'composer' },
+            text,
+            imageInput,
+            h('button', { onclick: () => imageInput.click() }, '画像'),
+            h('button', { onclick: () => void send() }, '送信'),
+            sendStatus,
+          ),
         ),
         h('aside', {},
           h('h2', {}, 'メンバー'), members,

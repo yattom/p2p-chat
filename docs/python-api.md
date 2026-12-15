@@ -93,12 +93,25 @@ if __name__ == "__main__":
 | `async for message in room.messages()` | 他のメンバーのメッセージ（`Message`）を、届くたびに1度だけ返す。自分の発言は含まない |
 | `async for request in room.join_requests()` | 参加申請（`JoinRequest`）を届くたびに返す |
 | `await room.approve(request)` | 参加申請を承認する |
-| `await room.send(text)` | メッセージを送る |
+| `await room.send(text="", *, image=None)` | メッセージを送る。本文には Markdown の一部を使える。`image` に `Image` を渡すと画像を添付する |
 | `await room.create_invite(page_url, *, valid_seconds=86400)` | 招待リンクを作る。期限内なら何人でも使える |
 | `room.history` | 読めるすべての `Message` のリスト。自分の発言も含む |
 | `room.members` | 今のメンバー（`Member`: `public_key`, `name`）のリスト |
 | `room.name` / `room.public_key` | ルームの名前 / 自分の公開鍵 |
 | `room.banned` | 自分がルームから外されていれば `True` |
+
+### 画像を送る
+
+```python
+from p2p_chat import Image
+
+await room.send("湖の地図だ", image=Image(Path("map.svg").read_bytes(), "image/svg+xml"))
+```
+
+- 種類は SVG、WebP、JPEG、PNG、GIF。ファイルの大きさは32KBまで。縮小や圧縮はしないので、先に小さくしておく。
+- 文字や線が細かい図には SVG が向く。SVG の中から外部のファイル（画像、フォントなど）は読み込めない。
+- 受け取った画像は無視する。本文があれば本文だけを返し、画像だけのメッセージは `messages()` でも `history` でも返さない。
+  `history` の自分の発言も同じ。
 
 `Message` の項目は `id`, `author`（公開鍵）, `author_name`, `created_at`（UNIX 時刻、秒）, `text`。
 `JoinRequest` で使う項目は `name` と `public_key`。
@@ -112,7 +125,7 @@ if __name__ == "__main__":
 |---|---|
 | `DeliveryError` | `send`、`create_invite`、`approve`、`join` で、どのリレーにも届かなかった。`history` にも残らないので、必要なら送り直す |
 | `BannedError` | 外された後に送ろうとした |
-| `ValueError` | 招待リンクや状態ファイルを読めない、招待の期限が切れている |
+| `ValueError` | 画像が大きすぎるか、対応していない種類。招待リンクや状態ファイルを読めない、招待の期限が切れている |
 | `FileExistsError` | `create_room` か `join` で、状態ファイルがすでにある |
 
 ## 知っておくこと

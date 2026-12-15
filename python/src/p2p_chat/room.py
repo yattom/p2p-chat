@@ -9,6 +9,7 @@ from nostr_sdk import Event, Keys
 from .crypto import derive_tag, generate_secret
 from .protocol import (
     DEFAULT_RELAYS,
+    Image,
     Invite,
     InvitePosted,
     JoinRequested,
@@ -144,9 +145,9 @@ class Room:
         async for request in self._drain(self._join_requests):
             yield request
 
-    async def send(self, text: str) -> None:
-        """メッセージを送る。どのリレーにも届かなければ DeliveryError。"""
-        await self._post(TextMessage(text))
+    async def send(self, text: str = "", *, image: Image | None = None) -> None:
+        """メッセージを送る。画像だけでも送れる。どのリレーにも届かなければ DeliveryError。"""
+        await self._post(TextMessage(text, image))
 
     async def create_invite(self, page_url: str, *, valid_seconds: int = 24 * 60 * 60) -> str:
         """招待リンクを作る。page_url はブラウザ版の画面を置いている URL。"""

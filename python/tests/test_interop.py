@@ -1,10 +1,12 @@
 """ブラウザ版の処理（TypeScript）と Python 版が、同じルームで会話できることを確かめる。Node が必要。"""
 import asyncio
+import base64
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from p2p_chat import create_room, join, open_room
+from p2p_chat import Image, create_room, join, open_room
+from p2p_chat.protocol import MAX_IMAGE_BYTES
 
 # 別々の人のイベントの、時刻の前後に左右されること（別々に投稿したものの順序など）は、時計が不正確な環境で失敗するので確かめない
 PAGE = "https://chat.example.com/"
@@ -96,6 +98,29 @@ async def test_ブラウザが作ったルームに参加し_キーの切り替�
             async with asyncio.timeout(10):
                 assert [m async for m in bob.messages()] == []  # 外されると終わる
             assert bob.banned
+
+
+async def test_Pythonから送った画像がブラウザに届き_ブラウザからの画像は無視する(relay, tmp_path):
+    svg = "<svg xmlns='http://www.w3.org/2000/svg'><text y='20'>湖</text></svg>".encode()
+    largest = bytes(MAX_IMAGE_BYTES)
+    async with await create_room("卓", name="GM", state_file=tmp_path / "gm.json", relays=[relay]) as room, browser() as alice:
+        joining = asyncio.create_task(alice("join", link=await room.create_invite(PAGE), name="アリス"))
+        await room.approve(await asyncio.wait_for(anext(room.join_requests()), 10))
+        await joining
+
+        await room.send("地図だ", image=Image(svg, "image/svg+xml"))
+        await room.send(image=Image(largest, "image/png"))
+        view = await alice.wait_view(lambda v: len(v["messages"]) == 2)
+        assert view["messages"] == [["GM", "地図だ"], ["GM", ""]]
+        assert view["images"] == [
+            {"mediaType": "image/svg+xml", "data": base64.b64encode(svg).decode()},
+            {"mediaType": "image/png", "data": base64.b64encode(largest).decode()},
+        ]
+
+        image = {"mediaType": "image/png", "data": "AAAA"}
+        await alice("send", text="", image=image)
+        await alice("send", text="画像付き", image=image)
+        assert (await asyncio.wait_for(anext(room.messages()), 10)).text == "画像付き"
 
 
 async def test_エクスポートしたファイルを互いに読める(relay, tmp_path):

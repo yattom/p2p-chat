@@ -5,7 +5,9 @@ export const PROTOCOL_VERSION = 1
 export type Member = { publicKey: string; name: string }
 
 // ルームキーで封をするもの
-export type MessagePayload = { type: 'message'; text: string }
+// data は base64
+export type ImageAttachment = { mediaType: string; data: string }
+export type MessagePayload = { type: 'message'; text: string; image?: ImageAttachment }
 export type MemberJoinedPayload = { type: 'member-joined'; member: Member }
 export type InvitePayload = { type: 'invite'; secret: string; expiresAt: number }
 export type RekeyPayload = {

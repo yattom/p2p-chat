@@ -20,6 +20,8 @@ from .crypto import decrypt_with_secret, derive_tag, encrypt_with_secret
 EVENT_KIND = 4637
 TAG_NAME = "z"
 PROTOCOL_VERSION = 1
+MAX_IMAGE_BYTES = 32 * 1024
+IMAGE_MEDIA_TYPES = ("image/svg+xml", "image/webp", "image/jpeg", "image/png", "image/gif")
 DEFAULT_RELAYS = ("wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band")
 
 
@@ -36,10 +38,29 @@ class Member:
         return Member(_str(data["publicKey"]), _str(data["name"]))
 
 
+@dataclass(frozen=True)
+class Image:
+    """メッセージに添付する画像。data はファイルの中身。大きすぎるか、対応していない種類なら ValueError。"""
+
+    data: bytes
+    media_type: str
+
+    def __post_init__(self) -> None:
+        if self.media_type not in IMAGE_MEDIA_TYPES:
+            raise ValueError(f"対応していない画像の種類: {self.media_type}")
+        if len(self.data) > MAX_IMAGE_BYTES:
+            raise ValueError(f"画像が大きすぎる（{len(self.data)}バイト）。上限は{MAX_IMAGE_BYTES}バイト")
+
+    def to_json(self) -> dict:
+        return {"mediaType": self.media_type, "data": base64.b64encode(self.data).decode()}
+
+
 # ルームキーで封をするもの
 @dataclass(frozen=True)
 class TextMessage:
     text: str
+    image: Image | None = None
+    """送るときだけ使う。受け取った画像は読まない。"""
 
 
 @dataclass(frozen=True)
@@ -78,8 +99,9 @@ type Payload = TextMessage | MemberJoined | InvitePosted | Rekey | JoinRequested
 def payload_to_json(payload: Payload) -> dict:
     # Rekey はキーの切り替えを受け取るだけで、作らない
     match payload:
-        case TextMessage(text):
-            return {"type": "message", "text": text}
+        case TextMessage(text, image):
+            message = {"type": "message", "text": text}
+            return message if image is None else {**message, "image": image.to_json()}
         case MemberJoined(member):
             return {"type": "member-joined", "member": member.to_json()}
         case InvitePosted(secret, expires_at):

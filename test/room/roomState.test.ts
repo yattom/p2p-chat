@@ -34,6 +34,21 @@ describe('ルームの状態', () => {
     expect(state.messages[0]).toEqual({ id: 'e1', author: alice.publicKey, createdAt: 10, text: '一つ目' })
   })
 
+  it('メッセージに添付された画像が入る', () => {
+    const image = { mediaType: 'image/webp', data: 'AAAA' }
+    const entries = [entry('key-1', 'e1', alice.publicKey, 10, { type: 'message', text: '', image })]
+    expect(computeRoomState(startByAlice, entries, 0).messages[0].image).toEqual(image)
+  })
+
+  it('添付された画像の形式が正しくなければ、本文だけを扱う', () => {
+    for (const image of [null, 'x', { mediaType: 'text/html', data: 'AAAA' }, { mediaType: 'image/png', data: 1 }]) {
+      const payload = { type: 'message', text: 'やあ', image } as unknown as Payload
+      const [message] = computeRoomState(startByAlice, [entry('key-1', 'e1', alice.publicKey, 10, payload)], 0).messages
+      expect(message.text).toBe('やあ')
+      expect(message.image).toBeUndefined()
+    }
+  })
+
   it('同じ時刻なら、同じ人のメッセージは送った番号の順に並ぶ', () => {
     const entries = [
       entry('key-1', 'a', alice.publicKey, 10, { type: 'message', text: '10番' }, 10),

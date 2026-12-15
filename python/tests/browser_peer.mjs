@@ -53,12 +53,13 @@ const commands = {
   invite: () => session.createInvite(3600),
   approve: () => session.approve(view.pendingRequests[0]),
   ban: ({ name }) => session.ban(view.state.members.find((m) => m.name === name).publicKey),
-  send: ({ text }) => session.sendMessage(text),
+  send: ({ text, image }) => session.sendMessage(text, image),
   export: () => session.exportText(),
   view: () => ({
     roomName: view.record.name,
     members: view.state.members.map((m) => m.name),
     messages: view.state.messages.map((m) => [view.state.names[m.author], m.text]),
+    images: view.state.messages.flatMap((m) => (m.image ? [m.image] : [])),
     pending: view.pendingRequests.map((r) => r.name),
   }),
 }

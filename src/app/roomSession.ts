@@ -5,7 +5,7 @@ import { deriveTag, generateSecret } from '../crypto/secretKey.ts'
 import { tagValueOf } from '../crypto/tags.ts'
 import { encodeInvite } from '../protocol/inviteLink.ts'
 import { buildJoinGrant } from '../protocol/joining.ts'
-import type { Payload } from '../protocol/payloads.ts'
+import type { ImageAttachment, Payload } from '../protocol/payloads.ts'
 import { buildSealedEvent, readSealedEvent, type Stamp } from '../protocol/sealedEvent.ts'
 import { findPendingJoinRequests, type InviteEntry, type PendingJoinRequest } from '../room/joinRequests.ts'
 import { buildRekey, decodeRoomEvents } from '../room/roomEvents.ts'
@@ -46,8 +46,8 @@ export class RoomSession {
     this.unsubscribe()
   }
 
-  async sendMessage(text: string): Promise<number> {
-    return this.postToRoom({ type: 'message', text })
+  async sendMessage(text: string, image?: ImageAttachment): Promise<number> {
+    return this.postToRoom({ type: 'message', text, image })
   }
 
   // 招待を作ってルームに知らせ、招待リンクに入れる文字列を返す

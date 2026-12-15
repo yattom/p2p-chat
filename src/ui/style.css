@@ -14,11 +14,24 @@ button.danger { margin-left: 0.5rem; color: #a00; }
 .room-body { display: grid; grid-template-columns: 1fr 260px; gap: 1rem; }
 .chat { display: flex; flex-direction: column; height: calc(100vh - 7rem); }
 .messages { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0.5rem; background: #fff; border: 1px solid #ddd; }
-.messages li { margin: 0.4rem 0; }
-.messages li.mine { background: #eef6ff; }
+.messages > li { margin: 0.4rem 0; }
+.messages > li.mine { background: #eef6ff; }
 .messages .author { font-weight: bold; margin-right: 0.5rem; }
 .messages time { font-size: 0.8rem; color: #888; }
-.messages p { margin: 0.1rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.body { overflow-wrap: anywhere; }
+.body p { margin: 0.1rem 0 0; white-space: pre-wrap; }
+.body > * + * { margin-top: 0.5rem; }
+.body h3, .body h4, .body h5, .body h6 { font-size: 1rem; margin: 0.5rem 0 0; }
+.body h3 { font-size: 1.2rem; }
+.body h4 { font-size: 1.1rem; }
+.body ul, .body ol { margin: 0.1rem 0 0; padding-left: 1.8rem; }
+.body blockquote { margin: 0.1rem 0 0; padding-left: 0.6rem; border-left: 3px solid #ccc; color: #555; }
+.body code { background: #f0f0f0; padding: 0 0.2rem; }
+.body pre { margin: 0.1rem 0 0; padding: 0.5rem; background: #f0f0f0; overflow-x: auto; overflow-wrap: normal; }
+.body pre code { padding: 0; }
+.body img { display: block; max-width: 100%; }
+.attachment:not(:empty) { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.attachment img { max-width: 8rem; max-height: 6rem; }
 .composer { display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center; flex-wrap: wrap; }
 .composer textarea { flex: 1; }
 .members, .requests { list-style: none; padding: 0; margin: 0; }

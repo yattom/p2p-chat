@@ -1,9 +1,12 @@
 """リレーを通さずに確かめられる、読み取りと状態の計算。"""
+import pytest
 from nostr_sdk import Event, EventBuilder, Keys, Kind
 
 from p2p_chat.crypto import encrypt_with_secret, generate_secret
 from p2p_chat.protocol import (
     EVENT_KIND,
+    MAX_IMAGE_BYTES,
+    Image,
     InvitePosted,
     MemberJoined,
     JoinRequested,
@@ -36,6 +39,25 @@ def test_署名や鍵や形式が合わないイベントは読まない():
                  '{"v":1,"type":"invite","secret":"00","expiresAt":Infinity}', "[]", "not json"]:
         bad = EventBuilder(Kind(EVENT_KIND), encrypt_with_secret(key, body)).finalize(me)
         assert read_sealed_event(key, bad) is None
+
+
+def test_受け取った画像は無視し_本文だけを読む():
+    me, key = Keys.generate(), generate_secret()
+    event = build_sealed_event(me, key, "room", TextMessage("やあ", Image(b"a", "image/png")), 1)
+    assert read_sealed_event(key, event).payload == TextMessage("やあ")
+
+
+def test_本文のない画像はメッセージに含めない():
+    entries = [RoomEntry("k1", SealedEvent(text, "a", 5, 0, TextMessage(text))) for text in ["", "やあ"]]
+    assert [m.text for m in compute_room_state("k1", [ALICE], "a", entries, 0).messages] == ["やあ"]
+
+
+def test_上限を超える画像と対応していない種類の画像は作れない():
+    Image(bytes(MAX_IMAGE_BYTES), "image/png")
+    with pytest.raises(ValueError):
+        Image(bytes(MAX_IMAGE_BYTES + 1), "image/png")
+    with pytest.raises(ValueError):
+        Image(b"a", "text/html")
 
 
 def test_同じキーからの切り替えは先に投稿された方を採用する():
