@@ -46,7 +46,7 @@ export function computeRoomState(start: RoomStart, entries: RoomEntry[], now: nu
 }
 
 // 最初のキーから、採用された切り替えをたどる。
-// 同じキーからの切り替えが複数あれば、先に投稿された方（時刻、同じならIDの順）を採用する。
+// 同じキーからの切り替えが複数あれば、先に投稿された方（byPostedOrder の順）を採用する。
 // 自分が外された切り替えの先は読めないので、そこで止まる。一度通ったキーに戻る切り替えは無視する。
 function findAdoptedRekeys(startKeyTag: string, sorted: RoomEntry[]): RekeyPayload[] {
   const adopted: RekeyPayload[] = []
@@ -87,6 +87,7 @@ function collectNames(startMembers: Member[], sorted: RoomEntry[]): Record<strin
   return Object.fromEntries(everyone.map((m) => [m.publicKey, m.name]))
 }
 
-function byPostedOrder(a: RoomEntry, b: RoomEntry): number {
-  return a.event.createdAt - b.event.createdAt || a.event.id.localeCompare(b.event.id)
+// 時刻、送信者、送信者ごとの番号、IDの順。イベントだけから決まるので、どの端末でも同じ並びになる
+function byPostedOrder({ event: a }: RoomEntry, { event: b }: RoomEntry): number {
+  return a.createdAt - b.createdAt || a.author.localeCompare(b.author) || a.seq - b.seq || a.id.localeCompare(b.id)
 }

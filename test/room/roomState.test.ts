@@ -6,8 +6,8 @@ const alice = { publicKey: 'pk-alice', name: 'アリス' }
 const bob = { publicKey: 'pk-bob', name: 'ボブ' }
 const carol = { publicKey: 'pk-carol', name: 'キャロル' }
 
-function entry(keyTag: string, id: string, author: string, createdAt: number, payload: Payload): RoomEntry {
-  return { keyTag, event: { id, author, createdAt, payload } }
+function entry(keyTag: string, id: string, author: string, createdAt: number, payload: Payload, seq = 0): RoomEntry {
+  return { keyTag, event: { id, author, createdAt, seq, payload } }
 }
 
 const startByAlice: RoomStart = { keyTag: 'key-1', members: [alice], myPublicKey: alice.publicKey }
@@ -32,6 +32,26 @@ describe('ルームの状態', () => {
     const state = computeRoomState(startByAlice, entries, 0)
     expect(state.messages.map((m) => m.text)).toEqual(['一つ目', '二つ目'])
     expect(state.messages[0]).toEqual({ id: 'e1', author: alice.publicKey, createdAt: 10, text: '一つ目' })
+  })
+
+  it('同じ時刻なら、同じ人のメッセージは送った番号の順に並ぶ', () => {
+    const entries = [
+      entry('key-1', 'a', alice.publicKey, 10, { type: 'message', text: '10番' }, 10),
+      entry('key-1', 'b', bob.publicKey, 10, { type: 'message', text: 'ボブ' }, 5),
+      entry('key-1', 'c', alice.publicKey, 10, { type: 'message', text: '9番' }, 9),
+    ]
+    const texts = computeRoomState(startByAlice, entries, 0).messages.map((m) => m.text)
+    expect(texts).toEqual(['9番', '10番', 'ボブ'])
+  })
+
+  it('同じ時刻の参加通知と切り替えは、送った番号の順に反映する', () => {
+    const entries = [
+      entry('key-1', 'a', alice.publicKey, 10, {
+        type: 'rekey', newKeyTag: 'key-2', members: [alice], wraps: { [alice.publicKey]: 'w' },
+      }, 2),
+      entry('key-1', 'b', alice.publicKey, 10, { type: 'member-joined', member: bob }, 1),
+    ]
+    expect(computeRoomState(startByAlice, entries, 0).members).toEqual([alice])
   })
 })
 

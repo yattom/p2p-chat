@@ -6,7 +6,7 @@ const alice = { publicKey: 'pk-alice', name: 'アリス' }
 const invite: ActiveInvite = { secret: 'secret-1', expiresAt: 100, createdBy: alice.publicKey }
 
 function request(id: string, author: string, createdAt: number, name: string): InviteEntry {
-  return { inviteSecret: 'secret-1', event: { id, author, createdAt, payload: { type: 'join-request', name } } }
+  return { inviteSecret: 'secret-1', event: { id, author, createdAt, seq: 0, payload: { type: 'join-request', name } } }
 }
 
 describe('保留中の参加申請', () => {
@@ -18,7 +18,7 @@ describe('保留中の参加申請', () => {
   it('承認済みの申請は保留一覧に出ない', () => {
     const grant: InviteEntry = {
       inviteSecret: 'secret-1',
-      event: { id: 'g1', author: alice.publicKey, createdAt: 60, payload: { type: 'join-grant', requestId: 'q1', wrap: 'w' } },
+      event: { id: 'g1', author: alice.publicKey, createdAt: 60, seq: 0, payload: { type: 'join-grant', requestId: 'q1', wrap: 'w' } },
     }
     expect(findPendingJoinRequests([invite], [request('q1', 'pk-bob', 50, 'ボブ'), grant], [alice])).toEqual([])
   })

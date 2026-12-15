@@ -5,7 +5,7 @@ import { bytesToHex, hexToBytes } from '../crypto/encoding.ts'
 import { deriveTag, generateSecret } from '../crypto/secretKey.ts'
 import { tagValueOf } from '../crypto/tags.ts'
 import type { Member, NewKeyGrant, RekeyPayload } from '../protocol/payloads.ts'
-import { buildSealedEvent, readSealedEvent } from '../protocol/sealedEvent.ts'
+import { buildSealedEvent, readSealedEvent, type Stamp } from '../protocol/sealedEvent.ts'
 import type { RoomEntry } from './roomState.ts'
 
 // タグ → ルームキー
@@ -58,6 +58,7 @@ export async function buildRekey(
   me: Identity,
   currentKey: Uint8Array,
   members: Member[],
+  stamp?: Stamp,
 ): Promise<{ event: Event; newKey: Uint8Array }> {
   const newKey = generateSecret()
   const grant: NewKeyGrant = { key: bytesToHex(newKey) }
@@ -69,6 +70,6 @@ export async function buildRekey(
     newKeyTag: await deriveTag(newKey, 'room'),
     members,
     wraps,
-  })
+  }, stamp)
   return { event, newKey }
 }

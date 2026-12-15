@@ -6,10 +6,15 @@ import type { Identity } from '../crypto/identity.ts'
 import { decryptWithSecret, deriveTag, encryptWithSecret, type TagPurpose } from '../crypto/secretKey.ts'
 import { PROTOCOL_VERSION, type Payload } from './payloads.ts'
 
+// 投稿の時刻（秒）と、送信者ごとの番号。番号はルームキーで封をするものにだけ付ける
+export type Stamp = { createdAt: number; seq: number }
+
 export type SealedEvent = {
   id: string
   author: string
   createdAt: number
+  // 番号のないイベントは 0
+  seq: number
   payload: Payload
 }
 
@@ -18,9 +23,9 @@ export async function buildSealedEvent(
   secret: Uint8Array,
   purpose: TagPurpose,
   payload: Payload,
-  createdAt = Math.floor(Date.now() / 1000),
+  { createdAt, seq }: { createdAt: number; seq?: number } = { createdAt: Math.floor(Date.now() / 1000) },
 ): Promise<Event> {
-  const content = await encryptWithSecret(secret, JSON.stringify({ v: PROTOCOL_VERSION, ...payload }))
+  const content = await encryptWithSecret(secret, JSON.stringify({ v: PROTOCOL_VERSION, seq, ...payload }))
   return finalizeEvent(
     { kind: config.eventKind, created_at: createdAt, tags: [[config.tagName, await deriveTag(secret, purpose)]], content },
     author.secretKey,
@@ -36,8 +41,14 @@ export async function readSealedEvent(secret: Uint8Array, event: Event): Promise
     return null
   }
   if (decoded.v !== PROTOCOL_VERSION) return null
-  const { v: _version, ...payload } = decoded
-  return { id: event.id, author: event.pubkey, createdAt: event.created_at, payload: payload as Payload }
+  const { v: _version, seq, ...payload } = decoded
+  return {
+    id: event.id,
+    author: event.pubkey,
+    createdAt: event.created_at,
+    seq: Number.isSafeInteger(seq) ? (seq as number) : 0,
+    payload: payload as Payload,
+  }
 }
 
 function hasValidSignature(event: Event): boolean {

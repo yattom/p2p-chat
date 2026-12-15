@@ -9,16 +9,23 @@ describe('ルームキーで封をしたイベント', () => {
   it('本文メッセージをイベントにして、同じルームキーで読み戻せる', async () => {
     const alice = createIdentity()
     const roomKey = generateSecret()
-    const event = await buildSealedEvent(alice, roomKey, 'room', { type: 'message', text: 'やあ' })
+    const event = await buildSealedEvent(alice, roomKey, 'room', { type: 'message', text: 'やあ' }, { createdAt: 10, seq: 3 })
 
     const read = await readSealedEvent(roomKey, event)
 
     expect(read).toEqual({
       id: event.id,
       author: alice.publicKey,
-      createdAt: event.created_at,
+      createdAt: 10,
+      seq: 3,
       payload: { type: 'message', text: 'やあ' },
     })
+  })
+
+  it('番号のない過去のイベントは、番号を 0 として読む', async () => {
+    const roomKey = generateSecret()
+    const event = await buildSealedEvent(createIdentity(), roomKey, 'room', { type: 'message', text: 'やあ' })
+    expect((await readSealedEvent(roomKey, event))?.seq).toBe(0)
   })
 
   it('イベントにはルームキーのタグが付き、本文は平文で含まれない', async () => {

@@ -6,11 +6,12 @@ import { tagValueOf } from '../crypto/tags.ts'
 import { encodeInvite } from '../protocol/inviteLink.ts'
 import { buildJoinGrant } from '../protocol/joining.ts'
 import type { Payload } from '../protocol/payloads.ts'
-import { buildSealedEvent, readSealedEvent } from '../protocol/sealedEvent.ts'
+import { buildSealedEvent, readSealedEvent, type Stamp } from '../protocol/sealedEvent.ts'
 import { findPendingJoinRequests, type InviteEntry, type PendingJoinRequest } from '../room/joinRequests.ts'
 import { buildRekey, decodeRoomEvents } from '../room/roomEvents.ts'
 import { exportRoom, grantForNewMember, identityOf, keyRingOf, withKeyRing, type RoomRecord } from '../room/roomRecord.ts'
 import { computeRoomState, type RoomState } from '../room/roomState.ts'
+import { lastStampOf, nextStamp } from '../room/stamp.ts'
 import { store } from '../store/db.ts'
 import { publish, subscribeTags } from '../transport/relays.ts'
 
@@ -25,6 +26,7 @@ export class RoomSession {
   private unsubscribe = () => {}
   private subscribedTags = ''
   private view: RoomView | null = null
+  private lastStamp: Stamp = { createdAt: 0, seq: 0 }
 
   private constructor(
     private record: RoomRecord,
@@ -76,7 +78,7 @@ export class RoomSession {
     const { state } = this.requireView()
     const remaining = state.members.filter((m) => m.publicKey !== publicKey)
     const currentKey = keyRingOf(this.record).get(this.requireCurrentKeyTag())!
-    const { event } = await buildRekey(identityOf(this.record), currentKey, remaining)
+    const { event } = await buildRekey(identityOf(this.record), currentKey, remaining, this.takeStamp())
     await this.addAndPublish(event)
   }
 
@@ -86,7 +88,12 @@ export class RoomSession {
 
   private async postToRoom(payload: Payload): Promise<number> {
     const key = keyRingOf(this.record).get(this.requireCurrentKeyTag())!
-    return this.addAndPublish(await buildSealedEvent(identityOf(this.record), key, 'room', payload))
+    return this.addAndPublish(await buildSealedEvent(identityOf(this.record), key, 'room', payload, this.takeStamp()))
+  }
+
+  private takeStamp(): Stamp {
+    this.lastStamp = nextStamp(this.lastStamp, Math.floor(Date.now() / 1000))
+    return this.lastStamp
   }
 
   private async addAndPublish(event: Event): Promise<number> {
@@ -107,6 +114,7 @@ export class RoomSession {
       this.record = withKeyRing(this.record, keys)
       await store.putRoom(this.record)
     }
+    this.lastStamp = lastStampOf(me.publicKey, entries, this.lastStamp)
     const state = computeRoomState(
       { keyTag: this.record.start.keyTag, members: this.record.start.members, myPublicKey: me.publicKey },
       entries,
