@@ -2,13 +2,13 @@
 import asyncio
 import base64
 import json
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from p2p_chat import Image, create_room, join, open_room
 from p2p_chat.protocol import MAX_IMAGE_BYTES
 
-# 別々の人のイベントの、時刻の前後に左右されること（別々に投稿したものの順序など）は、時計が不正確な環境で失敗するので確かめない
 PAGE = "https://chat.example.com/"
 
 
@@ -74,6 +74,35 @@ async def test_Pythonが作ったルームにブラウザから参加して会�
         async with asyncio.timeout(10):
             assert [(await anext(room.messages())).text for _ in texts] == texts
         assert [m.text for m in room.history if m.author == request.public_key][1:] == texts
+
+
+async def test_時計がずれていても_返事は元の発言より後に並ぶ(relay, tmp_path, monkeypatch):
+    monkeypatch.setattr("p2p_chat.room.time.time", lambda now=time.time: now() - 60)
+    async with await create_room("卓", name="GM", state_file=tmp_path / "gm.json", relays=[relay]) as room, browser() as alice:
+        joining = asyncio.create_task(alice("join", link=await room.create_invite(PAGE), name="アリス"))
+        await room.approve(await asyncio.wait_for(anext(room.join_requests()), 10))
+        await joining
+        expected = []
+        for i in range(3):
+            await alice("send", text=f"質問{i}")
+            await asyncio.wait_for(anext(room.messages()), 10)
+            await room.send(f"返事{i}")
+            expected += [["アリス", f"質問{i}"], ["GM", f"返事{i}"]]
+            view = await alice.wait_view(lambda v: len(v["messages"]) == len(expected))
+            assert view["messages"] == expected
+        assert [[m.author_name, m.text] for m in room.history] == expected
+
+
+async def test_ブラウザは_止まっていた間の発言を受け取り終えてから送る(relay, tmp_path):
+    gm_file = tmp_path / "gm.json"
+    async with await create_room("卓", name="GM", state_file=gm_file, relays=[relay]) as room:
+        before = gm_file.read_text()
+        for i in range(5):
+            await room.send(str(i))
+        async with browser() as same_gm:
+            await same_gm("import", text=before)
+            await same_gm("send", text="最後")
+            assert [text for _, text in (await same_gm("view"))["messages"]] == ["0", "1", "2", "3", "4", "最後"]
 
 
 async def test_ブラウザが作ったルームに参加し_キーの切り替え後も会話できる(relay, tmp_path):

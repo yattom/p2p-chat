@@ -20,6 +20,8 @@ export type RoomState = {
   names: Record<string, string>
   messages: ChatMessage[]
   activeInvites: ActiveInvite[]
+  // 受け取った中で最大の番号
+  lastSeq: number
 }
 
 export function computeRoomState(start: RoomStart, entries: RoomEntry[], now: number): RoomState {
@@ -49,6 +51,7 @@ export function computeRoomState(start: RoomStart, entries: RoomEntry[], now: nu
         ? [{ secret: event.payload.secret, expiresAt: event.payload.expiresAt, createdBy: event.author }]
         : [],
     ),
+    lastSeq: sorted.at(-1)?.event.seq ?? 0,
   }
 }
 
@@ -94,7 +97,8 @@ function collectNames(startMembers: Member[], sorted: RoomEntry[]): Record<strin
   return Object.fromEntries(everyone.map((m) => [m.publicKey, m.name]))
 }
 
-// 時刻、送信者、送信者ごとの番号、IDの順。イベントだけから決まるので、どの端末でも同じ並びになる
+// 番号、時刻、送信者、IDの順。返事の番号は元の発言より必ず大きいので、端末の時計がずれていても後に並ぶ。
+// イベントだけから決まるので、どの端末でも同じ並びになる
 function byPostedOrder({ event: a }: RoomEntry, { event: b }: RoomEntry): number {
-  return a.createdAt - b.createdAt || a.author.localeCompare(b.author) || a.seq - b.seq || a.id.localeCompare(b.id)
+  return a.seq - b.seq || a.createdAt - b.createdAt || a.author.localeCompare(b.author) || a.id.localeCompare(b.id)
 }

@@ -142,7 +142,7 @@ class SealedEvent:
     author: str
     created_at: int
     seq: int
-    """送信者ごとの番号。番号のないイベントは 0。"""
+    """並べるための番号。番号のないイベントは 0。"""
     payload: Payload
 
 

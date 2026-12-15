@@ -11,7 +11,6 @@ import { findPendingJoinRequests, type InviteEntry, type PendingJoinRequest } fr
 import { buildRekey, decodeRoomEvents } from '../room/roomEvents.ts'
 import { exportRoom, grantForNewMember, identityOf, keyRingOf, withKeyRing, type RoomRecord } from '../room/roomRecord.ts'
 import { computeRoomState, type RoomState } from '../room/roomState.ts'
-import { lastStampOf, nextStamp } from '../room/stamp.ts'
 import { store } from '../store/db.ts'
 import { publish, subscribeTags } from '../transport/relays.ts'
 
@@ -19,6 +18,8 @@ export type RoomView = {
   record: RoomRecord
   state: RoomState
   pendingRequests: PendingJoinRequest[]
+  // リレーに保存されていた分を受け取り終えたか。終わるまで送信は待つ
+  synced: boolean
 }
 
 export class RoomSession {
@@ -26,7 +27,13 @@ export class RoomSession {
   private unsubscribe = () => {}
   private subscribedTags = ''
   private view: RoomView | null = null
-  private lastStamp: Stamp = { createdAt: 0, seq: 0 }
+  private lastSeq = 0
+  private synced = false
+  private markSynced = () => {}
+  // 受け取り終える前に番号を決めると、過去の発言より前に並んでしまうので、送る前にこれを待つ
+  private readonly whenSynced = new Promise<void>((resolve) => (this.markSynced = resolve))
+  // 受け取って処理している途中のもの
+  private receiving: Promise<unknown> = Promise.resolve()
 
   private constructor(
     private record: RoomRecord,
@@ -59,6 +66,7 @@ export class RoomSession {
   }
 
   async approve(request: PendingJoinRequest): Promise<void> {
+    await this.whenSynced
     const { state } = this.requireView()
     const currentKeyTag = this.requireCurrentKeyTag()
     const newMember = { publicKey: request.publicKey, name: request.name }
@@ -75,6 +83,7 @@ export class RoomSession {
 
   // 指定したメンバーを外してキーを切り替える
   async ban(publicKey: string): Promise<void> {
+    await this.whenSynced
     const { state } = this.requireView()
     const remaining = state.members.filter((m) => m.publicKey !== publicKey)
     const currentKey = keyRingOf(this.record).get(this.requireCurrentKeyTag())!
@@ -87,13 +96,14 @@ export class RoomSession {
   }
 
   private async postToRoom(payload: Payload): Promise<number> {
+    await this.whenSynced
     const key = keyRingOf(this.record).get(this.requireCurrentKeyTag())!
     return this.addAndPublish(await buildSealedEvent(identityOf(this.record), key, 'room', payload, this.takeStamp()))
   }
 
   private takeStamp(): Stamp {
-    this.lastStamp = nextStamp(this.lastStamp, Math.floor(Date.now() / 1000))
-    return this.lastStamp
+    this.lastSeq += 1
+    return { createdAt: Math.floor(Date.now() / 1000), seq: this.lastSeq }
   }
 
   private async addAndPublish(event: Event): Promise<number> {
@@ -114,18 +124,19 @@ export class RoomSession {
       this.record = withKeyRing(this.record, keys)
       await store.putRoom(this.record)
     }
-    this.lastStamp = lastStampOf(me.publicKey, entries, this.lastStamp)
     const state = computeRoomState(
       { keyTag: this.record.start.keyTag, members: this.record.start.members, myPublicKey: me.publicKey },
       entries,
       Math.floor(Date.now() / 1000),
     )
+    this.lastSeq = Math.max(this.lastSeq, state.lastSeq)
     const inviteTags = await Promise.all(state.activeInvites.map((i) => deriveTag(hexToBytes(i.secret), 'invite')))
     const inviteEntries = await this.decodeInviteEvents(state, inviteTags)
     this.view = {
       record: this.record,
       state,
       pendingRequests: findPendingJoinRequests(state.activeInvites, inviteEntries, state.members),
+      synced: this.synced,
     }
     this.resubscribe([...keys.keys(), ...inviteTags])
     this.onChange(this.view)
@@ -147,7 +158,24 @@ export class RoomSession {
     if (key === this.subscribedTags) return
     this.subscribedTags = key
     this.unsubscribe()
-    this.unsubscribe = subscribeTags(this.record.relays, tags, (event) => void this.receive(event))
+    this.unsubscribe = subscribeTags(
+      this.record.relays,
+      tags,
+      (event) => {
+        this.receiving = Promise.allSettled([this.receiving, this.receive(event)])
+      },
+      () => void this.finishSync(key),
+    )
+  }
+
+  private async finishSync(subscribedTags: string): Promise<void> {
+    await this.receiving
+    // 受け取った中に新しいキーなどがあって購読し直していれば、そちらが終わるのを待つ
+    if (this.synced || subscribedTags !== this.subscribedTags) return
+    this.synced = true
+    this.markSynced()
+    this.view = { ...this.requireView(), synced: true }
+    this.onChange(this.view)
   }
 
   private requireView(): RoomView {

@@ -79,16 +79,16 @@ def test_採用された切り替えに自分がいなければ外された状�
     assert compute_room_state("k1", [ALICE, BOB], "a", entries, 0).messages[0].author_name == "ボブ"
 
 
-def test_同じ時刻なら同じ人のイベントは番号の順に反映する():
+def test_時刻が前後していても番号の順に反映する():
     def said(id, author, seq):
-        return RoomEntry("k1", SealedEvent(id, author, 10, seq, TextMessage(f"{author}{seq}")))
+        return RoomEntry("k1", SealedEvent(id, author, 100 - seq, seq, TextMessage(f"{author}{seq}")))
 
     joined = RoomEntry("k1", SealedEvent("z", "a", 10, 1, MemberJoined(BOB)))
     entries = [rekey("k1", "k2", [ALICE], 10, id="y", seq=2), joined, said("1", "a", 10), said("2", "b", 5), said("3", "a", 9)]
     state = compute_room_state("k1", [ALICE], "a", entries, 0)
-    assert [m.text for m in state.messages] == ["a9", "a10", "b5"]
+    assert [m.text for m in state.messages] == ["b5", "a9", "a10"]
     assert state.members == [ALICE]
-    assert (state.last_created_at, state.last_seq) == (10, 10)
+    assert state.last_seq == 10
 
 
 def test_番号のないイベントは番号を0として読む():

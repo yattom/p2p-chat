@@ -6,7 +6,7 @@ import type { Identity } from '../crypto/identity.ts'
 import { decryptWithSecret, deriveTag, encryptWithSecret, type TagPurpose } from '../crypto/secretKey.ts'
 import { PROTOCOL_VERSION, type Payload } from './payloads.ts'
 
-// 投稿の時刻（秒）と、送信者ごとの番号。番号はルームキーで封をするものにだけ付ける
+// 投稿の時刻（秒）と、並べるための番号。番号は、それまでに受け取った中で最大のものに1を足す。ルームキーで封をするものにだけ付ける
 export type Stamp = { createdAt: number; seq: number }
 
 export type SealedEvent = {

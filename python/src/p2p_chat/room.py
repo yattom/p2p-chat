@@ -109,7 +109,6 @@ class Room:
         self._error: Exception | None = None
         self._state = self._compute_state()
         self._known_messages = {m.id for m in self._state.messages}
-        self._last_created_at = self._state.last_created_at
         self._last_seq = self._state.last_seq
 
     @property
@@ -207,11 +206,10 @@ class Room:
 
     async def _post(self, payload: Payload) -> None:
         key = self._current_key()
-        # 同じ人が送ったものの順序を守るため、時計が戻っても前の時刻より前にはせず、番号を1ずつ増やす
-        self._last_created_at = max(int(time.time()), self._last_created_at, self._state.last_created_at)
+        # 受け取ったどの発言よりも後に並ぶように、最大の番号に1を足す
         self._last_seq = max(self._last_seq, self._state.last_seq) + 1
         await self._publish(
-            build_sealed_event(self._record.me, key, "room", payload, self._last_created_at, self._last_seq)
+            build_sealed_event(self._record.me, key, "room", payload, int(time.time()), self._last_seq)
         )
 
     async def _publish(self, event: Event) -> None:

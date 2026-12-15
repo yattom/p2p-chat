@@ -24,7 +24,7 @@ describe('ルームの状態', () => {
     expect(computeRoomState(startByAlice, entries, 0).members).toEqual([alice, bob])
   })
 
-  it('メッセージは時刻順に並ぶ', () => {
+  it('番号が同じメッセージは時刻順に並ぶ', () => {
     const entries = [
       entry('key-1', 'e2', bob.publicKey, 20, { type: 'message', text: '二つ目' }),
       entry('key-1', 'e1', alice.publicKey, 10, { type: 'message', text: '一つ目' }),
@@ -49,14 +49,15 @@ describe('ルームの状態', () => {
     }
   })
 
-  it('同じ時刻なら、同じ人のメッセージは送った番号の順に並ぶ', () => {
+  it('メッセージは、時刻が前後していても番号の順に並ぶ', () => {
     const entries = [
-      entry('key-1', 'a', alice.publicKey, 10, { type: 'message', text: '10番' }, 10),
-      entry('key-1', 'b', bob.publicKey, 10, { type: 'message', text: 'ボブ' }, 5),
-      entry('key-1', 'c', alice.publicKey, 10, { type: 'message', text: '9番' }, 9),
+      entry('key-1', 'a', alice.publicKey, 15, { type: 'message', text: 'もう一度質問' }, 10),
+      entry('key-1', 'b', bob.publicKey, 5, { type: 'message', text: '返事' }, 9),
+      entry('key-1', 'c', alice.publicKey, 10, { type: 'message', text: '質問' }, 8),
     ]
-    const texts = computeRoomState(startByAlice, entries, 0).messages.map((m) => m.text)
-    expect(texts).toEqual(['9番', '10番', 'ボブ'])
+    const state = computeRoomState(startByAlice, entries, 0)
+    expect(state.messages.map((m) => m.text)).toEqual(['質問', '返事', 'もう一度質問'])
+    expect(state.lastSeq).toBe(10)
   })
 
   it('同じ時刻の参加通知と切り替えは、送った番号の順に反映する', () => {

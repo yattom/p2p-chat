@@ -17,7 +17,9 @@ export async function showRoomView(root: HTMLElement, roomId: string): Promise<V
   const requests = h('ul', { className: 'requests' })
   const inviteLink = h('input', { readOnly: true, className: 'invite-link' }) as HTMLInputElement
   const duration = h('select', {}, ...config.inviteDurations.map((d, i) => h('option', { value: String(i) }, d.label))) as HTMLSelectElement
-  const text = h('textarea', { rows: 2, placeholder: 'メッセージ（Enterで送信、Shift+Enterで改行）' }) as HTMLTextAreaElement
+  const text = h('textarea', { rows: 2, disabled: true }) as HTMLTextAreaElement
+  const imageButton = h('button', { onclick: () => imageInput.click() }, '画像') as HTMLButtonElement
+  const sendButton = h('button', { onclick: () => void send() }, '送信') as HTMLButtonElement
   const sendStatus = h('span', { className: 'send-status' })
   const imageInput = h('input', { type: 'file', accept: 'image/*', hidden: true }) as HTMLInputElement
   const attachmentPreview = h('div', { className: 'attachment' })
@@ -113,6 +115,8 @@ export async function showRoomView(root: HTMLElement, roomId: string): Promise<V
     const nameOf = (publicKey: string) => view.state.names[publicKey] ?? shortKey(publicKey)
     title.textContent = view.record.name
     banner.textContent = view.state.banned ? 'このルームから外されました。これまでのメッセージは読めますが、新しいメッセージは届きません。' : ''
+    text.disabled = imageButton.disabled = sendButton.disabled = !view.synced
+    text.placeholder = view.synced ? 'メッセージ（Enterで送信、Shift+Enterで改行）' : 'これまでの発言を受け取っています…'
     atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40
     replaceChildren(messages, ...view.state.messages.map((m) =>
       h('li', { className: m.author === me ? 'mine' : '' },
@@ -152,8 +156,8 @@ export async function showRoomView(root: HTMLElement, roomId: string): Promise<V
           h('div', { className: 'composer' },
             text,
             imageInput,
-            h('button', { onclick: () => imageInput.click() }, '画像'),
-            h('button', { onclick: () => void send() }, '送信'),
+            imageButton,
+            sendButton,
             sendStatus,
           ),
         ),

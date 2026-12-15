@@ -56,7 +56,6 @@ async def test_時計が戻っても_開き直しても_同じ人のメッセー
     async with await open_room(tmp_path / "gm.json") as reopened:
         await reopened.send("3")
         assert [m.text for m in reopened.history] == ["1", "2", "3"]
-        assert {m.created_at for m in reopened.history} == {2_000_000_000}
 
 
 async def test_止まっていた間のメッセージを開き直したときに古い順に1度だけ受け取る(gm, tmp_path):

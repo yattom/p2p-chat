@@ -51,9 +51,8 @@ class JoinRequest:
 class RoomState:
     current_key_tag: str | None
     """外されていれば None。"""
-    last_created_at: int
     last_seq: int
-    """自分が送ったイベントのうち、最後の時刻と番号。"""
+    """受け取った中で最大の番号。"""
     members: list[Member]
     messages: list[Message]
     active_invites: list[InvitePosted]
@@ -87,12 +86,10 @@ def decode_room_events(
 def compute_room_state(
     start_key_tag: str, start_members: list[Member], my_public_key: str, entries: list[RoomEntry], now: float
 ) -> RoomState:
-    # イベントだけから決まるので、どの端末でも同じ並びになる
-    ordered = sorted(entries, key=lambda e: (e.event.created_at, e.event.author, e.event.seq, e.event.id))
+    # 返事の番号は元の発言より必ず大きいので、端末の時計がずれていても後に並ぶ。イベントだけから決まるので、どの端末でも同じ並びになる
+    ordered = sorted(entries, key=lambda e: (e.event.seq, e.event.created_at, e.event.author, e.event.id))
     rekeys = _find_adopted_rekeys(start_key_tag, ordered)
     banned = bool(rekeys) and my_public_key not in rekeys[-1].wraps
-
-    mine = [e.event for e in entries if e.event.author == my_public_key]
 
     members = {m.public_key: m for m in start_members}
     names = {m.public_key: m.name for m in start_members}  # 外されたメンバーも含む
@@ -109,8 +106,7 @@ def compute_room_state(
 
     return RoomState(
         current_key_tag=None if banned else (rekeys[-1].new_key_tag if rekeys else start_key_tag),
-        last_created_at=max((e.created_at for e in mine), default=0),
-        last_seq=max((e.seq for e in mine), default=0),
+        last_seq=ordered[-1].event.seq if ordered else 0,
         members=list(members.values()),
         messages=[
             Message(e.event.id, e.event.author, names.get(e.event.author, e.event.author[:8]), e.event.created_at, p.text)
