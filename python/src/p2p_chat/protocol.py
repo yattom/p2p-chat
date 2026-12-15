@@ -22,7 +22,7 @@ TAG_NAME = "z"
 PROTOCOL_VERSION = 1
 MAX_IMAGE_BYTES = 32 * 1024
 IMAGE_MEDIA_TYPES = ("image/svg+xml", "image/webp", "image/jpeg", "image/png", "image/gif")
-DEFAULT_RELAYS = ("wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band")
+DEFAULT_RELAYS = ("wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.damus.io")
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ export const config = {
   // ルームや招待を見分けるタグの名前。リレーは1文字のタグで検索できる。
   tagName: 'z',
   // ルーム作成画面に最初から入れておくリレー
-  defaultRelays: ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.nostr.band'],
+  defaultRelays: ['wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://relay.damus.io'],
   // 添付する画像の上限。リレーの多くが使う strfry は、既定でイベントを 64KB までに制限している。
   // 画像は base64 と暗号化で約1.8倍になるので、本文の分の余裕も残してこの大きさにする
   maxImageBytes: 32 * 1024,
